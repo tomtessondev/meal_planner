@@ -1,0 +1,59 @@
+rules_version = '2';
+service firebase.storage {
+  match /b/{bucket}/o {
+    
+    // ==================== HELPER FUNCTIONS ====================
+    
+    /// Check if user is authenticated
+    function isAuthenticated() {
+      return request.auth != null;
+    }
+    
+    /// Check if user is the owner
+    function isOwner(userId) {
+      return isAuthenticated() && request.auth.uid == userId;
+    }
+    
+    /// Check if file is an image
+    function isImage() {
+      return request.resource.contentType.matches('image/.*');
+    }
+    
+    /// Check if file size is under limit (5MB)
+    function isUnderSizeLimit() {
+      return request.resource.size < 5 * 1024 * 1024;
+    }
+    
+    /// Validate image upload
+    function isValidImageUpload() {
+      return isImage() && isUnderSizeLimit();
+    }
+    
+    // ==================== RECIPE IMAGES ====================
+    
+    match /recipes/{recipeId}/{allPaths=**} {
+      // Anyone can read recipe images (public)
+      allow read: if true;
+      
+      // Authenticated users can upload recipe images
+      allow write: if isAuthenticated() && isValidImageUpload();
+    }
+    
+    // ==================== USER PROFILE IMAGES ====================
+    
+    match /users/{userId}/profile/{allPaths=**} {
+      // Anyone can read profile images (public)
+      allow read: if true;
+      
+      // Users can only upload their own profile images
+      allow write: if isOwner(userId) && isValidImageUpload();
+    }
+    
+    // ==================== DEFAULT DENY ====================
+    
+    // Deny all other access by default
+    match /{allPaths=**} {
+      allow read, write: if false;
+    }
+  }
+}
